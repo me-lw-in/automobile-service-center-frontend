@@ -3,8 +3,8 @@ function PasswordVisibilityIcon({ isVisible }) {
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        width="1200"
-        height="1200"
+        width="24"
+        height="24"
         viewBox="0 0 1200 1200"
         aria-hidden="true"
         focusable="false"
