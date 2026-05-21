@@ -5,6 +5,7 @@ function CreateUserModal({
   isOpen,
   createUserData,
   isCreatingUser,
+  availableRoles,
   onClose,
   onChangeCreateUser,
   onSubmitCreateUser,
@@ -37,6 +38,7 @@ function CreateUserModal({
         <CreateUserForm
           createUserData={createUserData}
           isCreatingUser={isCreatingUser}
+          availableRoles={availableRoles}
           onClose={onClose}
           onChangeCreateUser={onChangeCreateUser}
           onSubmitCreateUser={handleSubmit}

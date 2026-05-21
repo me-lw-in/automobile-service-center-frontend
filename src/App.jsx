@@ -104,6 +104,7 @@ function App() {
 
   const {
     vehicleData,
+    setVehicleData,
     isCreatingVehicle,
     handleVehicleChange,
     handleCreateVehicleSubmit,
@@ -122,11 +123,13 @@ function App() {
             isSidebarOpen={isSidebarOpen}
             createUserData={createUserData}
             isCreatingUser={isCreatingUser}
+            showToast={showToast}
             onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
             onCloseSidebar={() => setIsSidebarOpen(false)}
             onChangeCreateUser={handleCreateUserChange}
             onSubmitCreateUser={handleCreateUserSubmit}
             vehicleData={vehicleData}
+            setVehicleData={setVehicleData}
             isCreatingVehicle={isCreatingVehicle}
             onChangeVehicle={handleVehicleChange}
             onSubmitVehicle={handleCreateVehicleSubmit}

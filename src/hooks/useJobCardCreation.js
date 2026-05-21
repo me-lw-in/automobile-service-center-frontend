@@ -33,7 +33,7 @@ export const useJobCardCreation = (showToast) => {
     setIsLoadingServices(true);
     try {
       const token = getStoredToken();
-      const response = await fetch(`${API_BASE_URL}/services`, {
+      const response = await fetch(`${API_BASE_URL}/service-types`, {
         headers: {
           "ngrok-skip-browser-warning": "true",
           Authorization: token ? `Bearer ${token}` : "",
@@ -43,7 +43,11 @@ export const useJobCardCreation = (showToast) => {
       if (!response.ok) {
         throw new Error("Unable to fetch service types.");
       }
-      setServiceTypes(Array.isArray(result) ? result : []);
+      const mapped = (Array.isArray(result) ? result : []).map((item) => ({
+        ...item,
+        serviceName: item.name || item.serviceName,
+      }));
+      setServiceTypes(mapped);
     } catch (error) {
       showToast(error.message || "Failed to load services.", "error");
     } finally {

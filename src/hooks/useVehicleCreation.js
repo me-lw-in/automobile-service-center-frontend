@@ -81,6 +81,7 @@ export const useVehicleCreation = (showToast) => {
 
   return {
     vehicleData,
+    setVehicleData,
     isCreatingVehicle,
     handleVehicleChange,
     handleCreateVehicleSubmit,

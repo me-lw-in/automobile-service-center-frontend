@@ -1,8 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PasswordVisibilityIcon from "../common/PasswordVisibilityIcon";
+import { API_BASE_URL } from "../../utils/auth";
 
 function LoginPage({ formData, isSubmitting, onChange, onSubmit }) {
   const [showPassword, setShowPassword] = useState(false);
+  const [activeJobsTracked, setActiveJobsTracked] = useState(0);
+
+  useEffect(() => {
+    const fetchJobCount = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/job-cards/count`);
+        if (!response.ok) {
+          throw new Error("Unable to fetch job count");
+        }
+        const count = await response.json();
+        setActiveJobsTracked(typeof count === "number" ? count : Number(count) || 0);
+      } catch (error) {
+        setActiveJobsTracked(0);
+      }
+    };
+
+    fetchJobCount();
+  }, []);
 
   return (
     <div className="auth-layout">
@@ -23,7 +42,7 @@ function LoginPage({ formData, isSubmitting, onChange, onSubmit }) {
         </div>
         <div className="brand-stats">
           <article>
-            <strong>128</strong>
+            <strong>{activeJobsTracked}</strong>
             <span>Active jobs tracked</span>
           </article>
           <article>

@@ -4,6 +4,7 @@ import PasswordVisibilityIcon from "../common/PasswordVisibilityIcon";
 function CreateUserForm({
   createUserData,
   isCreatingUser,
+  availableRoles = [],
   onClose,
   onChangeCreateUser,
   onSubmitCreateUser,
@@ -68,11 +69,23 @@ function CreateUserForm({
             required
           >
             <option value="">Select role</option>
-            <option value="CUSTOMER">CUSTOMER</option>
-            <option value="MECHANIC">MECHANIC</option>
-            <option value="SERVICE_INCHARGE">SERVICE_INCHARGE</option>
-            <option value="SERVICE_MANAGER">SERVICE_MANAGER</option>
-            <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            {availableRoles.length > 0
+              ? availableRoles.map((role) => (
+                  <option key={role.id} value={role.name}>
+                    {role.name}
+                  </option>
+                ))
+              : [
+                  "CUSTOMER",
+                  "MECHANIC",
+                  "SERVICE_INCHARGE",
+                  "SERVICE_MANAGER",
+                  "SUPER_ADMIN",
+                ].map((roleName) => (
+                  <option key={roleName} value={roleName}>
+                    {roleName}
+                  </option>
+                ))}
           </select>
         </div>
 

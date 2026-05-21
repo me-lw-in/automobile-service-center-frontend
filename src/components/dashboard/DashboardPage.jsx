@@ -1,25 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { API_BASE_URL, getStoredToken } from "../../utils/auth";
 import { NAVIGATION_ITEMS, SUPER_ADMIN_NAVIGATION_ITEMS } from "../../constants/roles";
 import CreateUserModal from "./CreateUserModal";
 import CreateVehicleModal from "./CreateVehicleModal";
+import RoleModal from "./RoleModal";
+import ModelModal from "./ModelModal";
+import PartModal from "./PartModal";
+import ServiceModal from "./ServiceModal";
+import ServiceTypeModal from "./ServiceTypeModal";
 
 const SERVICE_INCHARGE_NAVIGATION_ITEMS = ["Home", "Job Card"];
 const MECHANIC_NAVIGATION_ITEMS = ["Home", "New Jobs", "My Job"];
-
-const DUMMY_USERS = [
-  { id: 1, name: "Melwin Thomas", email: "melwin.admin@example.com", phone: "9876543210", roleName: "SUPER_ADMIN" },
-  { id: 2, name: "Ravi Kumar", email: "ravi.manager@example.com", phone: "9123456780", roleName: "SERVICE_MANAGER" },
-  { id: 3, name: "Anil Das", email: "anil.incharge@example.com", phone: "9012345678", roleName: "SERVICE_INCHARGE" },
-  { id: 4, name: "Priya Nair", email: "priya.mechanic@example.com", phone: "9988776655", roleName: "MECHANIC" },
-  { id: 5, name: "Karthik S", email: "karthik.customer@example.com", phone: "9898989898", roleName: "CUSTOMER" },
-  { id: 6, name: "Sonia R", email: "sonia.manager@example.com", phone: "9090909090", roleName: "SERVICE_MANAGER" },
-  { id: 7, name: "Dinesh P", email: "dinesh.incharge@example.com", phone: "9345678901", roleName: "SERVICE_INCHARGE" },
-  { id: 8, name: "Arun V", email: "arun.mechanic@example.com", phone: "9234567890", roleName: "MECHANIC" },
-  { id: 9, name: "Meera K", email: "meera.customer@example.com", phone: "9789012345", roleName: "CUSTOMER" },
-  { id: 10, name: "Harsha M", email: "harsha.mechanic@example.com", phone: "9567890123", roleName: "MECHANIC" },
-  { id: 11, name: "John P", email: "john.customer@example.com", phone: "9456789012", roleName: "CUSTOMER" },
-  { id: 12, name: "Vikram A", email: "vikram.incharge@example.com", phone: "9345601298", roleName: "SERVICE_INCHARGE" },
-];
 
 const ROLE_FILTERS = [
   { label: "Show All", value: "ALL" },
@@ -30,16 +21,6 @@ const ROLE_FILTERS = [
   { label: "Customers", value: "CUSTOMER" },
 ];
 
-const DUMMY_VEHICLES = [
-  { id: 1, vehicleNumber: "KA20AB1234", ownerId: 5, modelId: 1, modelName: "Hyundai i20" },
-  { id: 2, vehicleNumber: "KA05MN7788", ownerId: 7, modelId: 2, modelName: "Maruti Swift" },
-  { id: 3, vehicleNumber: "TN10CD4567", ownerId: 8, modelId: 3, modelName: "Honda City" },
-  { id: 4, vehicleNumber: "KL07EF9001", ownerId: 11, modelId: 4, modelName: "Toyota Innova" },
-  { id: 5, vehicleNumber: "KA03GH3210", ownerId: 13, modelId: 5, modelName: "Mahindra XUV300" },
-  { id: 6, vehicleNumber: "AP16JK6543", ownerId: 15, modelId: 6, modelName: "Kia Sonet" },
-  { id: 7, vehicleNumber: "KA41LM8520", ownerId: 18, modelId: 7, modelName: "Tata Nexon" },
-  { id: 8, vehicleNumber: "PY01QR1122", ownerId: 21, modelId: 8, modelName: "Renault Kiger" },
-];
 
 const DASHBOARD_METRICS = [
   { label: "Active vehicles", value: "248", trend: "+12% this week" },
@@ -75,9 +56,11 @@ function DashboardPage({
   activeRoleLabel,
   loggedInUserName,
   isSidebarOpen,
+  showToast,
   createUserData,
   isCreatingUser,
   vehicleData,
+  setVehicleData,
   isCreatingVehicle,
   onToggleSidebar,
   onCloseSidebar,
@@ -117,13 +100,33 @@ function DashboardPage({
   const isSuperAdmin = activeRole === "SUPER_ADMIN";
   const isServiceIncharge = activeRole === "SERVICE_INCHARGE";
   const isMechanic = activeRole === "MECHANIC";
+  const isServiceManager = activeRole === "SERVICE_MANAGER";
+
+  const totalServiceInchargeCreatedJobCards = inchargeJobCards.length;
+  const totalServiceInchargeCompletedJobCards = inchargeJobCards.filter((jobCard) => jobCard.status === "COMPLETED").length;
+  const totalServiceInchargeInProgressJobCards = inchargeJobCards.filter((jobCard) => jobCard.status === "IN_PROGRESS").length;
+  const totalNewMechanicJobs = Array.isArray(mechanicJobCards) ? mechanicJobCards.length : 0;
+  const totalCompletedMechanicServices = Array.isArray(mechanicAssignedJobs)
+    ? mechanicAssignedJobs.filter((jobCard) => jobCard.status === "COMPLETED").length
+    : 0;
+
+  const getAvatarLetter = () => {
+    const name = currentUserName || loggedInUserName || "";
+    const trimmed = name.trim();
+    if (!trimmed) return "U";
+    const firstWord = trimmed.split(/\s+/)[0];
+    return firstWord ? firstWord.charAt(0).toUpperCase() : "U";
+  };
   const [activeView, setActiveView] = useState("home");
   const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false);
   const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false);
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isModelModalOpen, setIsModelModalOpen] = useState(false);
   const profileMenuRef = useRef(null);
   const usersPerPage = 5;
   const vehiclesPerPage = 5;
+  const modelsPerPage = 5;
   const [userRoleFilter, setUserRoleFilter] = useState("ALL");
   const [currentUsersPage, setCurrentUsersPage] = useState(1);
   const [currentVehiclesPage, setCurrentVehiclesPage] = useState(1);
@@ -135,6 +138,832 @@ function DashboardPage({
   const [selectedCatalogPartId, setSelectedCatalogPartId] = useState("");
   const [draftPartQuantity, setDraftPartQuantity] = useState(1);
   const [confirmModalState, setConfirmModalState] = useState(null);
+  const [roles, setRoles] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [isLoadingRoles, setIsLoadingRoles] = useState(false);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [isSavingRole, setIsSavingRole] = useState(false);
+  const [isDeletingRoleId, setIsDeletingRoleId] = useState(null);
+  const [isDeletingUserId, setIsDeletingUserId] = useState(null);
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [isLoadingDashboardStats, setIsLoadingDashboardStats] = useState(false);
+  const [currentUserName, setCurrentUserName] = useState("");
+  const [models, setModels] = useState([]);
+  const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [isSavingModel, setIsSavingModel] = useState(false);
+  const [isDeletingModelId, setIsDeletingModelId] = useState(null);
+  const [currentModelsPage, setCurrentModelsPage] = useState(1);
+  const [editingModel, setEditingModel] = useState(null);
+  const [vehicles, setVehicles] = useState([]);
+  const [isLoadingVehicles, setIsLoadingVehicles] = useState(false);
+  const [isSavingVehicle, setIsSavingVehicle] = useState(false);
+  const [isDeletingVehicleId, setIsDeletingVehicleId] = useState(null);
+  const [parts, setParts] = useState([]);
+  const [isLoadingParts, setIsLoadingParts] = useState(false);
+  const [isSavingPart, setIsSavingPart] = useState(false);
+  const [isPartModalOpen, setIsPartModalOpen] = useState(false);
+  const [currentPartsPage, setCurrentPartsPage] = useState(1);
+  const partsPerPage = 5;
+  const [editingPart, setEditingPart] = useState(null);
+  const [services, setServices] = useState([]);
+  const [isLoadingServices, setIsLoadingServices] = useState(false);
+  const [isSavingService, setIsSavingService] = useState(false);
+  const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
+  const [currentServicesPage, setCurrentServicesPage] = useState(1);
+  const servicesPerPage = 5;
+  const [editingService, setEditingService] = useState(null);
+  const [serviceTypes, setServiceTypes] = useState([]);
+  const [isLoadingServiceTypes, setIsLoadingServiceTypes] = useState(false);
+  const [isSavingServiceType, setIsSavingServiceType] = useState(false);
+  const [isServiceTypeModalOpen, setIsServiceTypeModalOpen] = useState(false);
+  const [currentServiceTypesPage, setCurrentServiceTypesPage] = useState(1);
+  const serviceTypesPerPage = 5;
+  const [editingServiceType, setEditingServiceType] = useState(null);
+  const [editingVehicle, setEditingVehicle] = useState(null);
+
+  const fetchCurrentUser = async () => {
+    const token = getStoredToken();
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/me`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        return;
+      }
+
+      if (result?.name) {
+        setCurrentUserName(result.name);
+      }
+    } catch {
+      // Silently fail if unable to fetch
+    }
+  };
+
+  const fetchDashboardStats = async () => {
+    const token = getStoredToken();
+    setIsLoadingDashboardStats(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/dashboard/stats`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to load dashboard stats.");
+      }
+
+      setDashboardStats(result);
+    } catch (error) {
+      showToast(error.message || "Unable to load dashboard stats.", "error");
+    } finally {
+      setIsLoadingDashboardStats(false);
+    }
+  };
+
+  const fetchRoles = async () => {
+    const token = getStoredToken();
+    setIsLoadingRoles(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/roles`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to load roles.");
+      }
+
+      setRoles(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load roles.", "error");
+    } finally {
+      setIsLoadingRoles(false);
+    }
+  };
+
+  const fetchUsers = async () => {
+    const token = getStoredToken();
+    setIsLoadingUsers(true);
+
+    try {
+      const query = userRoleFilter && userRoleFilter !== "ALL"
+        ? `?role=${encodeURIComponent(userRoleFilter)}`
+        : "";
+      const response = await fetch(`${API_BASE_URL}/users${query}`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to load users.");
+      }
+
+      setUsers(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load users.", "error");
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  };
+
+  const fetchVehicles = async () => {
+    const token = getStoredToken();
+    setIsLoadingVehicles(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/vehicles`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to load vehicles.");
+      }
+
+      setVehicles(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load vehicles.", "error");
+    } finally {
+      setIsLoadingVehicles(false);
+    }
+  };
+
+  const fetchParts = async () => {
+    const token = getStoredToken();
+    setIsLoadingParts(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/parts`, {
+        headers: {
+          "ngrok-skip-browser-warning": "true",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || "Unable to load parts.");
+      }
+
+      setParts(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load parts.", "error");
+    } finally {
+      setIsLoadingParts(false);
+    }
+  };
+
+  const fetchServices = async () => {
+    const token = getStoredToken();
+    setIsLoadingServices(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/services`, {
+        headers: {
+          "ngrok-skip-browser-warning": "true",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || "Unable to load services.");
+      }
+
+      setServices(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load services.", "error");
+    } finally {
+      setIsLoadingServices(false);
+    }
+  };
+
+  const handleSaveService = async (serviceName, price, serviceId) => {
+    const trimmedName = String(serviceName || "").trim();
+    if (!trimmedName) {
+      showToast("Service name is required.", "error");
+      return false;
+    }
+    if (price < 0) {
+      showToast("Price cannot be negative.", "error");
+      return false;
+    }
+
+    const duplicate = services.find(
+      (s) => s.serviceName.toLowerCase() === trimmedName.toLowerCase() && s.id !== serviceId
+    );
+    if (duplicate) {
+      showToast("A service with this name already exists.", "error");
+      return false;
+    }
+
+    setIsSavingService(true);
+    const token = getStoredToken();
+
+    try {
+      const method = serviceId ? "PUT" : "POST";
+      const endpoint = serviceId ? `${API_BASE_URL}/services/${serviceId}` : `${API_BASE_URL}/services`;
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({ serviceName: trimmedName, price }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || `Unable to ${serviceId ? "update" : "create"} service.`);
+      }
+
+      showToast(serviceId ? "Service updated successfully." : "Service created successfully.", "success");
+      setIsServiceModalOpen(false);
+      setEditingService(null);
+      await fetchServices();
+      return true;
+    } catch (error) {
+      showToast(error.message || `Unable to ${serviceId ? "update" : "create"} service.`, "error");
+      return false;
+    } finally {
+      setIsSavingService(false);
+    }
+  };
+
+  const fetchServiceTypes = async () => {
+    const token = getStoredToken();
+    setIsLoadingServiceTypes(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/service-types`, {
+        headers: {
+          "ngrok-skip-browser-warning": "true",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || "Unable to load service types.");
+      }
+
+      setServiceTypes(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load service types.", "error");
+    } finally {
+      setIsLoadingServiceTypes(false);
+    }
+  };
+
+  const handleSaveServiceType = async (name, description, price, serviceTypeId) => {
+    const trimmedName = String(name || "").trim();
+    if (!trimmedName) {
+      showToast("Service Type name is required.", "error");
+      return false;
+    }
+    if (price < 0) {
+      showToast("Price cannot be negative.", "error");
+      return false;
+    }
+
+    const duplicate = serviceTypes.find(
+      (s) => s.name.toLowerCase() === trimmedName.toLowerCase() && s.id !== serviceTypeId
+    );
+    if (duplicate) {
+      showToast("A Service Type with this name already exists.", "error");
+      return false;
+    }
+
+    setIsSavingServiceType(true);
+    const token = getStoredToken();
+
+    try {
+      const method = serviceTypeId ? "PUT" : "POST";
+      const endpoint = serviceTypeId ? `${API_BASE_URL}/service-types/${serviceTypeId}` : `${API_BASE_URL}/service-types`;
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({ name: trimmedName, description, price }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || `Unable to ${serviceTypeId ? "update" : "create"} service type.`);
+      }
+
+      showToast(serviceTypeId ? "Service Type updated successfully." : "Service Type created successfully.", "success");
+      setIsServiceTypeModalOpen(false);
+      setEditingServiceType(null);
+      await fetchServiceTypes();
+      return true;
+    } catch (error) {
+      showToast(error.message || `Unable to ${serviceTypeId ? "update" : "create"} service type.`, "error");
+      return false;
+    } finally {
+      setIsSavingServiceType(false);
+    }
+  };
+
+  const handleSavePart = async (name, price, stockQuantity, partId) => {
+    const trimmedName = String(name || "").trim();
+    if (!trimmedName) {
+      showToast("Part name is required.", "error");
+      return false;
+    }
+    if (price < 0) {
+      showToast("Price cannot be negative.", "error");
+      return false;
+    }
+    if (stockQuantity < 0) {
+      showToast("Stock quantity cannot be negative.", "error");
+      return false;
+    }
+
+    const duplicate = parts.find(
+      (p) => p.name.toLowerCase() === trimmedName.toLowerCase() && p.id !== partId
+    );
+    if (duplicate) {
+      showToast("A part with this name already exists.", "error");
+      return false;
+    }
+
+    setIsSavingPart(true);
+    const token = getStoredToken();
+
+    try {
+      const method = partId ? "PUT" : "POST";
+      const endpoint = partId ? `${API_BASE_URL}/parts/${partId}` : `${API_BASE_URL}/parts`;
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({ name: trimmedName, price, stockQuantity }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || result?.message || `Unable to ${partId ? "update" : "create"} part.`);
+      }
+
+      showToast(partId ? "Part updated successfully." : "Part created successfully.", "success");
+      setIsPartModalOpen(false);
+      setEditingPart(null);
+      await fetchParts();
+      return true;
+    } catch (error) {
+      showToast(error.message || `Unable to ${partId ? "update" : "create"} part.`, "error");
+      return false;
+    } finally {
+      setIsSavingPart(false);
+    }
+  };
+
+  const handleCreateVehicle = async (event) => {
+    const success = await onSubmitVehicle(event);
+    if (success) {
+      await fetchVehicles();
+      setEditingVehicle(null);
+    }
+    return success;
+  };
+
+  const handleUpdateVehicle = async (event) => {
+    event.preventDefault();
+    if (!editingVehicle) {
+      return false;
+    }
+
+    const vehicleNumber = vehicleData.vehicleNumber.trim().toUpperCase();
+    const ownerId = vehicleData.ownerId.trim();
+    const modelId = vehicleData.modelId.trim();
+
+    if (!vehicleNumber) {
+      showToast("Vehicle number is required.", "error");
+      return false;
+    }
+    if (!ownerId) {
+      showToast("Owner ID is required.", "error");
+      return false;
+    }
+    if (!modelId) {
+      showToast("Model ID is required.", "error");
+      return false;
+    }
+
+    setIsSavingVehicle(true);
+    const token = getStoredToken();
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/vehicles/${editingVehicle.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({
+          vehicleNumber,
+          ownerId: Number(ownerId),
+          modelId: Number(modelId),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to update vehicle.");
+      }
+
+      showToast("Vehicle updated successfully.", "success");
+      await fetchVehicles();
+      setEditingVehicle(null);
+      setVehicleData({ vehicleNumber: "", ownerId: "", modelId: "" });
+      return true;
+    } catch (error) {
+      showToast(error.message || "Unable to update vehicle.", "error");
+      return false;
+    } finally {
+      setIsSavingVehicle(false);
+    }
+  };
+
+  const handleOpenCreateVehicleModal = () => {
+    setEditingVehicle(null);
+    setVehicleData({ vehicleNumber: "", ownerId: "", modelId: "" });
+    setIsVehicleModalOpen(true);
+  };
+
+  const handleOpenEditVehicleModal = (vehicle) => {
+    setEditingVehicle(vehicle);
+    setVehicleData({
+      vehicleNumber: vehicle.vehicleNumber || "",
+      ownerId: String(vehicle.ownerId || ""),
+      modelId: String(vehicle.modelId || ""),
+    });
+    setIsVehicleModalOpen(true);
+  };
+
+  const handleDeleteVehicle = (id) => {
+    setConfirmModalState({
+      type: "deleteVehicle",
+      id,
+      title: "Delete Vehicle",
+      message: "Are you sure you want to delete this vehicle? This action cannot be undone.",
+    });
+  };
+
+  const handleConfirmDeleteVehicle = async () => {
+    if (!confirmModalState || confirmModalState.type !== "deleteVehicle") return;
+
+    const token = getStoredToken();
+    setIsDeletingVehicleId(confirmModalState.id);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/vehicles/${confirmModalState.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result?.error || "Unable to delete vehicle.");
+      }
+
+      showToast("Vehicle deleted successfully.", "success");
+      await fetchVehicles();
+      setConfirmModalState(null);
+    } catch (error) {
+      showToast(error.message || "Unable to delete vehicle.", "error");
+    } finally {
+      setIsDeletingVehicleId(null);
+    }
+  };
+
+  const handleCreateUser = async (event) => {
+    const success = await onSubmitCreateUser(event);
+    if (success) {
+      await fetchUsers();
+    }
+    return success;
+  };
+
+  const handleDeleteUser = (id) => {
+    setConfirmModalState({
+      type: "deleteUser",
+      id,
+      title: "Delete User",
+      message: "Are you sure you want to delete this user? This action cannot be undone.",
+    });
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!confirmModalState || confirmModalState.type !== "deleteUser") return;
+
+    const token = getStoredToken();
+    setIsDeletingUserId(confirmModalState.id);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/${confirmModalState.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result?.error || "Unable to delete user.");
+      }
+
+      showToast("User deleted successfully.", "success");
+      await fetchUsers();
+      setConfirmModalState(null);
+    } catch (error) {
+      showToast(error.message || "Unable to delete user.", "error");
+    } finally {
+      setIsDeletingUserId(null);
+    }
+  };
+
+  const handleCreateRole = async (roleName) => {
+    const trimmedRoleName = String(roleName || "").trim();
+    if (!trimmedRoleName) {
+      showToast("Role name is required.", "error");
+      return false;
+    }
+
+    setIsSavingRole(true);
+    const token = getStoredToken();
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/roles`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({ name: trimmedRoleName }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to create role.");
+      }
+
+      showToast("Role created successfully.", "success");
+      await fetchRoles();
+      return true;
+    } catch (error) {
+      showToast(error.message || "Unable to create role.", "error");
+      return false;
+    } finally {
+      setIsSavingRole(false);
+    }
+  };
+
+
+  const handleDeleteRole = (id) => {
+    setConfirmModalState({
+      type: "deleteRole",
+      id,
+      title: "Delete Role",
+      message: "Are you sure you want to delete this role? This action cannot be undone.",
+    });
+  };
+
+  const handleConfirmDeleteRole = async () => {
+    if (!confirmModalState || confirmModalState.type !== "deleteRole") return;
+
+    const token = getStoredToken();
+    setIsDeletingRoleId(confirmModalState.id);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/roles/${confirmModalState.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result?.error || "Unable to delete role.");
+      }
+
+      showToast("Role deleted successfully.", "success");
+      await fetchRoles();
+      setConfirmModalState(null);
+    } catch (error) {
+      showToast(error.message || "Unable to delete role.", "error");
+    } finally {
+      setIsDeletingRoleId(null);
+    }
+  };
+
+  const fetchModels = async () => {
+    const token = getStoredToken();
+    setIsLoadingModels(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/models`, {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+      const result = await response.json().catch(() => []);
+
+      if (!response.ok) {
+        throw new Error(result?.error || "Unable to load models.");
+      }
+
+      setModels(Array.isArray(result) ? result : []);
+    } catch (error) {
+      showToast(error.message || "Unable to load models.", "error");
+    } finally {
+      setIsLoadingModels(false);
+    }
+  };
+
+  const openCreateModelModal = () => {
+    setEditingModel(null);
+    setIsModelModalOpen(true);
+  };
+
+  const openEditModelModal = (model) => {
+    setEditingModel(model);
+    setIsModelModalOpen(true);
+  };
+
+  const closeModelModal = () => {
+    setIsModelModalOpen(false);
+    setEditingModel(null);
+  };
+
+  const handleSaveModel = async (modelName, modelId) => {
+    const trimmedModelName = String(modelName || "").trim();
+    if (!trimmedModelName) {
+      showToast("Model name is required.", "error");
+      return false;
+    }
+
+    const duplicate = models.find(
+      (model) =>
+        model.name.toLowerCase() === trimmedModelName.toLowerCase() &&
+        model.id !== modelId
+    );
+    if (duplicate) {
+      showToast("A model with this name already exists.", "error");
+      return false;
+    }
+
+    setIsSavingModel(true);
+    const token = getStoredToken();
+
+    try {
+      const method = modelId ? "PUT" : "POST";
+      const endpoint = modelId ? `${API_BASE_URL}/models/${modelId}` : `${API_BASE_URL}/models`;
+      const response = await fetch(endpoint, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+        body: JSON.stringify({ name: trimmedModelName }),
+      });
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || `Unable to ${modelId ? "update" : "create"} model.`);
+      }
+
+      showToast(
+        modelId ? "Model updated successfully." : "Model created successfully.",
+        "success"
+      );
+      await fetchModels();
+      return true;
+    } catch (error) {
+      showToast(error.message || `Unable to ${modelId ? "update" : "create"} model.`, "error");
+      return false;
+    } finally {
+      setIsSavingModel(false);
+    }
+  };
+
+  const handleDeleteModel = (id) => {
+    setConfirmModalState({
+      type: "deleteModel",
+      id,
+      title: "Delete Model",
+      message: "Are you sure you want to delete this model? This action cannot be undone.",
+    });
+  };
+
+  const handleConfirmDeleteModel = async () => {
+    if (!confirmModalState || confirmModalState.type !== "deleteModel") return;
+
+    const token = getStoredToken();
+    setIsDeletingModelId(confirmModalState.id);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/models/${confirmModalState.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result?.error || "Unable to delete model.");
+      }
+
+      showToast("Model deleted successfully.", "success");
+      await fetchModels();
+      setConfirmModalState(null);
+    } catch (error) {
+      showToast(error.message || "Unable to delete model.", "error");
+    } finally {
+      setIsDeletingModelId(null);
+    }
+  };
+
+  useEffect(() => {
+    fetchCurrentUser();
+  }, []);
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      fetchRoles();
+      fetchUsers();
+    } else {
+      setRoles([]);
+      setUsers([]);
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    if (isSuperAdmin && activeView === "users") {
+      fetchUsers();
+    }
+  }, [isSuperAdmin, activeView, userRoleFilter]);
+
+  useEffect(() => {
+    if (isSuperAdmin && activeView === "models") {
+      fetchModels();
+    }
+  }, [isSuperAdmin, activeView]);
+
+  useEffect(() => {
+    if (isSuperAdmin && activeView === "vehicles") {
+      fetchVehicles();
+      fetchModels();
+    }
+  }, [isSuperAdmin, activeView]);
+
+  useEffect(() => {
+    if ((isSuperAdmin || isServiceManager) && activeView === "home") {
+      fetchDashboardStats();
+    }
+  }, [isSuperAdmin, isServiceManager, activeView]);
+
+  useEffect(() => {
+    if ((isSuperAdmin || isServiceManager) && activeView === "parts") {
+      fetchParts();
+    }
+  }, [isSuperAdmin, isServiceManager, activeView]);
+
+  useEffect(() => {
+    if ((isSuperAdmin || isServiceManager) && activeView === "services") {
+      fetchServices();
+    }
+  }, [isSuperAdmin, isServiceManager, activeView]);
+
+  useEffect(() => {
+    if ((isSuperAdmin || isServiceManager) && activeView === "serviceTypes") {
+      fetchServiceTypes();
+    }
+  }, [isSuperAdmin, isServiceManager, activeView]);
 
   useEffect(() => {
     setActiveView("home");
@@ -190,11 +1019,13 @@ function DashboardPage({
       ? SERVICE_INCHARGE_NAVIGATION_ITEMS
       : isMechanic
         ? MECHANIC_NAVIGATION_ITEMS
+      : isServiceManager
+        ? ["Home", "Parts", "Services", "Service Types"]
       : NAVIGATION_ITEMS;
   const filteredUsers =
     userRoleFilter === "ALL"
-      ? DUMMY_USERS
-      : DUMMY_USERS.filter((user) => user.roleName === userRoleFilter);
+      ? users
+      : users.filter((user) => user.roleName === userRoleFilter);
   const activeRoleFilterLabel =
     ROLE_FILTERS.find((roleFilter) => roleFilter.value === userRoleFilter)?.label || "Show All";
   const usersHeadingSuffix = activeRoleFilterLabel === "Show All" ? "All Users" : activeRoleFilterLabel;
@@ -204,13 +1035,49 @@ function DashboardPage({
     (pageSafeCurrent - 1) * usersPerPage,
     pageSafeCurrent * usersPerPage
   );
-  const totalVehiclesPages = Math.max(1, Math.ceil(DUMMY_VEHICLES.length / vehiclesPerPage));
+  const totalVehiclesPages = Math.max(1, Math.ceil(vehicles.length / vehiclesPerPage));
   const safeCurrentVehiclesPage = Math.min(currentVehiclesPage, totalVehiclesPages);
-  const currentVehicles = DUMMY_VEHICLES.slice(
+  const currentVehicles = vehicles.slice(
     (safeCurrentVehiclesPage - 1) * vehiclesPerPage,
     safeCurrentVehiclesPage * vehiclesPerPage
   );
-  const welcomeName = loggedInUserName || ROLE_DUMMY_NAMES[activeRole] || "Team Member";
+  const totalModelsPages = Math.max(1, Math.ceil(models.length / modelsPerPage));
+  const safeCurrentModelsPage = Math.min(currentModelsPage, totalModelsPages);
+  const currentModels = models.slice(
+    (safeCurrentModelsPage - 1) * modelsPerPage,
+    safeCurrentModelsPage * modelsPerPage
+  );
+  const totalPartsPages = Math.max(1, Math.ceil(parts.length / partsPerPage));
+  const safeCurrentPartsPage = Math.min(currentPartsPage, totalPartsPages);
+  const currentParts = parts.slice(
+    (safeCurrentPartsPage - 1) * partsPerPage,
+    safeCurrentPartsPage * partsPerPage
+  );
+  const totalServicesPages = Math.max(1, Math.ceil(services.length / servicesPerPage));
+  const safeCurrentServicesPage = Math.min(currentServicesPage, totalServicesPages);
+  const currentServices = services.slice(
+    (safeCurrentServicesPage - 1) * servicesPerPage,
+    safeCurrentServicesPage * servicesPerPage
+  );
+  const totalServiceTypesPages = Math.max(1, Math.ceil(serviceTypes.length / serviceTypesPerPage));
+  const safeCurrentServiceTypesPage = Math.min(currentServiceTypesPage, totalServiceTypesPages);
+  const currentServiceTypes = serviceTypes.slice(
+    (safeCurrentServiceTypesPage - 1) * serviceTypesPerPage,
+    safeCurrentServiceTypesPage * serviceTypesPerPage
+  );
+  const sortedRoles = [...roles].sort((a, b) => {
+    if (a.name === "SUPER_ADMIN") return -1;
+    if (b.name === "SUPER_ADMIN") return 1;
+    return a.name.localeCompare(b.name);
+  });
+  const welcomeName = currentUserName || loggedInUserName || "Team Member";
+  const formatRoleName = (roleName) => {
+    if (!roleName) return "";
+    return roleName
+      .split("_")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(" ");
+  };
   const formatJobCardValue = (value, fallback = "NA") =>
     value === null || value === undefined || value === "" ? fallback : value;
   const getMechanicJobCardId = (jobCard) =>
@@ -435,7 +1302,7 @@ function DashboardPage({
   };
 
   const handleSidebarNavigation = async (item) => {
-    if (!isSuperAdmin && !isServiceIncharge && !isMechanic) {
+    if (!isSuperAdmin && !isServiceIncharge && !isMechanic && !isServiceManager) {
       onCloseSidebar();
       return;
     }
@@ -444,12 +1311,33 @@ function DashboardPage({
       Home: "home",
       Users: "users",
       Vehicles: "vehicles",
+      Roles: "roles",
+      Models: "models",
       "Job Card": "jobCards",
       "New Jobs": "newJobs",
       "My Job": "myJob",
+      Parts: "parts",
+      Services: "services",
+      "Service Types": "serviceTypes",
     };
     const nextView = map[item] || "home";
     setActiveView(nextView);
+
+    if (nextView === "users" && isSuperAdmin) {
+      await fetchUsers();
+    }
+    if (nextView === "models" && isSuperAdmin) {
+      await fetchModels();
+    }
+    if (nextView === "parts" && (isSuperAdmin || isServiceManager)) {
+      await fetchParts();
+    }
+    if (nextView === "services" && (isSuperAdmin || isServiceManager)) {
+      await fetchServices();
+    }
+    if (nextView === "serviceTypes" && (isSuperAdmin || isServiceManager)) {
+      await fetchServiceTypes();
+    }
     if (onSelectView) {
       await onSelectView(nextView);
     }
@@ -472,7 +1360,7 @@ function DashboardPage({
               key={item}
               type="button"
               className={`nav-item ${
-                (isSuperAdmin || isServiceIncharge || isMechanic) &&
+                (isSuperAdmin || isServiceIncharge || isMechanic || isServiceManager) &&
                 item.toLowerCase().replace(" ", "") === activeView.toLowerCase()
                   ? "active"
                   : ""
@@ -480,6 +1368,11 @@ function DashboardPage({
               onClick={() => handleSidebarNavigation(item)}
             >
               {item}
+              {item === "New Jobs" && totalNewMechanicJobs > 0 && (
+                <span className="nav-item-badge" aria-label={`${totalNewMechanicJobs} new jobs`}>
+                  {totalNewMechanicJobs}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -523,7 +1416,7 @@ function DashboardPage({
                 onClick={() => setIsProfileMenuOpen((prev) => !prev)}
               >
                 <span className="profile-avatar" aria-hidden="true">
-                  {(loggedInUserName || "U").charAt(0).toUpperCase()}
+                  {getAvatarLetter()}
                 </span>
               </button>
               {isProfileMenuOpen ? (
@@ -538,7 +1431,287 @@ function DashboardPage({
         </header>
 
         <main className="dashboard-home">
-          {isSuperAdmin ? (
+          {activeView === "serviceTypes" ? (
+            <section className="users-panel">
+              <div className="users-panel-top">
+                <div>
+                  <span className="section-badge">Catalog</span>
+                  <h3>Workshop Service Types</h3>
+                </div>
+                <button
+                  type="button"
+                  className="create-btn users-create-btn"
+                  onClick={() => {
+                    setEditingServiceType(null);
+                    setIsServiceTypeModalOpen(true);
+                  }}
+                >
+                  <span aria-hidden="true">+</span> Add Service Type
+                </button>
+              </div>
+
+              <div className="users-table-wrap">
+                <table className="users-table">
+                  <thead>
+                    <tr>
+                      <th>Service Type Name</th>
+                      <th>Description</th>
+                      <th>Price (INR)</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoadingServiceTypes ? (
+                      <tr>
+                        <td colSpan={4} className="users-empty">
+                          Loading service types...
+                        </td>
+                      </tr>
+                    ) : currentServiceTypes.length > 0 ? (
+                      currentServiceTypes.map((type) => (
+                        <tr key={type.id}>
+                          <td>{type.name}</td>
+                          <td>{type.description || "No description"}</td>
+                          <td>
+                            {new Intl.NumberFormat("en-IN", {
+                              style: "currency",
+                              currency: "INR",
+                            }).format(type.price)}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary-btn"
+                              onClick={() => {
+                                setEditingServiceType(type);
+                                setIsServiceTypeModalOpen(true);
+                              }}
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="users-empty">
+                          No service types found in the catalog.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalServiceTypesPages > 1 && (
+                <div className="users-pagination">
+                  <button
+                    type="button"
+                    disabled={currentServiceTypesPage === 1}
+                    onClick={() => setCurrentServiceTypesPage((prev) => Math.max(1, prev - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {safeCurrentServiceTypesPage} of {totalServiceTypesPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentServiceTypesPage === totalServiceTypesPages}
+                    onClick={() => setCurrentServiceTypesPage((prev) => Math.min(totalServiceTypesPages, prev + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : activeView === "services" ? (
+            <section className="users-panel">
+              <div className="users-panel-top">
+                <div>
+                  <span className="section-badge">Catalog</span>
+                  <h3>Workshop Services</h3>
+                </div>
+                <button
+                  type="button"
+                  className="create-btn users-create-btn"
+                  onClick={() => {
+                    setEditingService(null);
+                    setIsServiceModalOpen(true);
+                  }}
+                >
+                  <span aria-hidden="true">+</span> Add Service
+                </button>
+              </div>
+
+              <div className="users-table-wrap">
+                <table className="users-table">
+                  <thead>
+                    <tr>
+                      <th>Service Name</th>
+                      <th>Price (INR)</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoadingServices ? (
+                      <tr>
+                        <td colSpan={3} className="users-empty">
+                          Loading services...
+                        </td>
+                      </tr>
+                    ) : currentServices.length > 0 ? (
+                      currentServices.map((service) => (
+                        <tr key={service.id}>
+                          <td>{service.serviceName}</td>
+                          <td>
+                            {new Intl.NumberFormat("en-IN", {
+                              style: "currency",
+                              currency: "INR",
+                            }).format(service.price)}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary-btn"
+                              onClick={() => {
+                                setEditingService(service);
+                                setIsServiceModalOpen(true);
+                              }}
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={3} className="users-empty">
+                          No services found in the catalog.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalServicesPages > 1 && (
+                <div className="users-pagination">
+                  <button
+                    type="button"
+                    disabled={currentServicesPage === 1}
+                    onClick={() => setCurrentServicesPage((prev) => Math.max(1, prev - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {safeCurrentServicesPage} of {totalServicesPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentServicesPage === totalServicesPages}
+                    onClick={() => setCurrentServicesPage((prev) => Math.min(totalServicesPages, prev + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : activeView === "parts" ? (
+            <section className="users-panel">
+              <div className="users-panel-top">
+                <div>
+                  <span className="section-badge">Inventory</span>
+                  <h3>Spare Parts Catalog</h3>
+                </div>
+                <button
+                  type="button"
+                  className="create-btn users-create-btn"
+                  onClick={() => {
+                    setEditingPart(null);
+                    setIsPartModalOpen(true);
+                  }}
+                >
+                  <span aria-hidden="true">+</span> Add Part
+                </button>
+              </div>
+
+              <div className="users-table-wrap">
+                <table className="users-table">
+                  <thead>
+                    <tr>
+                      <th>Part Name</th>
+                      <th>Price (INR)</th>
+                      <th>Stock Quantity</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoadingParts ? (
+                      <tr>
+                        <td colSpan={4} className="users-empty">
+                          Loading parts...
+                        </td>
+                      </tr>
+                    ) : currentParts.length > 0 ? (
+                      currentParts.map((part) => (
+                        <tr key={part.id}>
+                          <td>{part.name}</td>
+                          <td>
+                            {new Intl.NumberFormat("en-IN", {
+                              style: "currency",
+                              currency: "INR",
+                            }).format(part.price)}
+                          </td>
+                          <td>{part.stockQuantity}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="secondary-btn"
+                              onClick={() => {
+                                setEditingPart(part);
+                                setIsPartModalOpen(true);
+                              }}
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="users-empty">
+                          No parts found in the catalog.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalPartsPages > 1 && (
+                <div className="users-pagination">
+                  <button
+                    type="button"
+                    disabled={currentPartsPage === 1}
+                    onClick={() => setCurrentPartsPage((prev) => Math.max(1, prev - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {safeCurrentPartsPage} of {totalPartsPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPartsPage === totalPartsPages}
+                    onClick={() => setCurrentPartsPage((prev) => Math.min(totalPartsPages, prev + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : isSuperAdmin ? (
             <>
               {activeView === "home" ? (
                 <section className="dashboard-overview">
@@ -554,47 +1727,65 @@ function DashboardPage({
                   </div>
 
                   <div className="metrics-grid">
-                    {DASHBOARD_METRICS.map((metric) => (
-                      <article key={metric.label} className="metric-card">
-                        <span>{metric.label}</span>
-                        <strong>{metric.value}</strong>
-                        <p>{metric.trend}</p>
-                      </article>
-                    ))}
+                    {isLoadingDashboardStats ? (
+                      <p style={{ gridColumn: "1 / -1", textAlign: "center" }}>Loading stats...</p>
+                    ) : dashboardStats ? (
+                      <>
+                        <article className="metric-card">
+                          <span>Total vehicles</span>
+                          <strong>{dashboardStats.totalVehicles}</strong>
+                          <p>Registered in system</p>
+                        </article>
+                        <article className="metric-card">
+                          <span>Total users</span>
+                          <strong>{dashboardStats.totalUsers}</strong>
+                          <p>Across all roles</p>
+                        </article>
+                        <article className="metric-card">
+                          <span>Mechanics</span>
+                          <strong>{dashboardStats.totalMechanics}</strong>
+                          <p>Active technicians</p>
+                        </article>
+                        <article className="metric-card">
+                          <span>Service managers</span>
+                          <strong>{dashboardStats.totalServiceManager}</strong>
+                          <p>Management staff</p>
+                        </article>
+                        <article className="metric-card">
+                          <span>Service incharge</span>
+                          <strong>{dashboardStats.totalServiceIncharge}</strong>
+                          <p>Coordination staff</p>
+                        </article>
+                        <article className="metric-card">
+                          <span>Customers</span>
+                          <strong>{dashboardStats.totalCustomers}</strong>
+                          <p>Registered customers</p>
+                        </article>
+                      </>
+                    ) : (
+                      <p style={{ gridColumn: "1 / -1", textAlign: "center" }}>Unable to load stats</p>
+                    )}
                   </div>
 
                   <div className="overview-panels">
-                    <section className="overview-panel">
-                      <div className="section-heading">
-                        <div>
-                          <span className="section-badge">Activity</span>
-                          <h4>Recent movement</h4>
-                        </div>
-                      </div>
-                      <div className="activity-list">
-                        {DASHBOARD_ACTIVITY.map((item) => (
-                          <div key={item} className="activity-item">
-                            <span className="activity-dot" aria-hidden="true" />
-                            <p>{item}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-
                     <section className="overview-panel spotlight-panel">
                       <span className="section-badge">Performance</span>
                       <h4>Service floor status</h4>
-                      <p>Most service lanes are operating on schedule with high technician utilization.</p>
-                      <div className="spotlight-stats">
-                        <div>
-                          <strong>14</strong>
-                          <span>Vehicles in queue</span>
+                      <p>Current service operations and vehicle readiness tracking.</p>
+                      {dashboardStats ? (
+                        <div className="spotlight-stats">
+                          <div>
+                            <strong>{dashboardStats.vehiclesInProgress}</strong>
+                            <span>Vehicles in progress</span>
+                          </div>
+                          <div>
+                            <strong>{dashboardStats.vehiclesReadyForDelivery}</strong>
+                            <span>Ready for delivery</span>
+                          </div>
                         </div>
-                        <div>
-                          <strong>05</strong>
-                          <span>Ready for delivery</span>
-                        </div>
-                      </div>
+                      ) : (
+                        <p style={{ marginTop: "10px" }}>Loading...</p>
+                      )}
                     </section>
                   </div>
                 </section>
@@ -640,21 +1831,40 @@ function DashboardPage({
                           <th>Email</th>
                           <th>Phone</th>
                           <th>Role</th>
+                          <th>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {currentUsers.length > 0 ? (
+                        {isLoadingUsers ? (
+                          <tr>
+                            <td colSpan={5} className="users-empty">
+                              Loading users...
+                            </td>
+                          </tr>
+                        ) : currentUsers.length > 0 ? (
                           currentUsers.map((user) => (
                             <tr key={user.id}>
                               <td>{user.name}</td>
                               <td>{user.email}</td>
                               <td>{user.phone}</td>
-                              <td>{user.roleName}</td>
+                              <td>{formatRoleName(user.roleName)}</td>
+                              <td>
+                                {user.roleName !== "SUPER_ADMIN" && (
+                                  <button
+                                    type="button"
+                                    className="cancel-btn"
+                                    onClick={() => handleDeleteUser(user.id)}
+                                    disabled={isDeletingUserId === user.id}
+                                  >
+                                    {isDeletingUserId === user.id ? "Deleting..." : "Delete"}
+                                  </button>
+                                )}
+                              </td>
                             </tr>
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={4} className="users-empty">
+                            <td colSpan={5} className="users-empty">
                               No users found for this filter.
                             </td>
                           </tr>
@@ -685,17 +1895,77 @@ function DashboardPage({
                     </button>
                   </div>
                 </section>
-              ) : activeView === "vehicles" ? (
-                <section className="vehicles-panel">
-                  <div className="vehicles-panel-top">
+              ) : activeView === "roles" ? (
+                        <section className="roles-panel">
+                  <div className="users-panel-top">
                     <div>
-                      <span className="section-badge">Fleet</span>
-                      <h3>Vehicles</h3>
+                      <span className="section-badge">Roles</span>
+                      <h3>All Roles</h3>
                     </div>
                     <button
                       type="button"
                       className="create-btn users-create-btn"
-                      onClick={() => setIsVehicleModalOpen(true)}
+                      onClick={() => setIsRoleModalOpen(true)}
+                    >
+                      <span aria-hidden="true">+</span> Create Role
+                    </button>
+                  </div>
+
+                  <div className="users-table-wrap">
+                    <table className="users-table">
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {isLoadingRoles ? (
+                          <tr>
+                            <td colSpan={2} className="users-empty">
+                              Loading roles...
+                            </td>
+                          </tr>
+                        ) : sortedRoles.length > 0 ? (
+                          sortedRoles.map((role) => (
+                            <tr key={role.id}>
+                              <td>{formatRoleName(role.name)}</td>
+                              <td>
+                                {role.name !== "SUPER_ADMIN" && (
+                                  <button
+                                    type="button"
+                                    className="cancel-btn"
+                                    onClick={() => handleDeleteRole(role.id)}
+                                    disabled={isDeletingRoleId === role.id}
+                                  >
+                                    {isDeletingRoleId === role.id ? "Deleting..." : "Delete"}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={2} className="users-empty">
+                              No roles found.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ) : activeView === "vehicles" ? (
+                <section className="vehicles-panel">
+                  <div className="vehicles-panel-top">
+                    <div>
+                      <span className="section-badge">Vehicles</span>
+                      <h3>All Vehicles</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="create-btn users-create-btn"
+                      onClick={handleOpenCreateVehicleModal}
                     >
                       <span aria-hidden="true">+</span> Register Vehicle
                     </button>
@@ -706,19 +1976,41 @@ function DashboardPage({
                       <thead>
                         <tr>
                           <th>Vehicle Number</th>
-                          <th>Owner ID</th>
-                          <th>Model ID</th>
-                          <th>Model Name</th>
+                          <th>Owner</th>
+                          <th>Model</th>
+                          <th>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {currentVehicles.length > 0 ? (
+                        {isLoadingVehicles ? (
+                          <tr>
+                            <td colSpan={4} className="users-empty">
+                              Loading vehicles...
+                            </td>
+                          </tr>
+                        ) : currentVehicles.length > 0 ? (
                           currentVehicles.map((vehicle) => (
                             <tr key={vehicle.id}>
                               <td>{vehicle.vehicleNumber}</td>
-                              <td>{vehicle.ownerId}</td>
-                              <td>{vehicle.modelId}</td>
-                              <td>{vehicle.modelName}</td>
+                              <td>{vehicle.ownerName || vehicle.ownerId}</td>
+                              <td>{vehicle.modelName || vehicle.modelId}</td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="secondary-btn"
+                                  onClick={() => handleOpenEditVehicleModal(vehicle)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cancel-btn"
+                                  onClick={() => handleDeleteVehicle(vehicle.id)}
+                                  disabled={isDeletingVehicleId === vehicle.id}
+                                >
+                                  {isDeletingVehicleId === vehicle.id ? "Deleting..." : "Delete"}
+                                </button>
+                              </td>
                             </tr>
                           ))
                         ) : (
@@ -751,6 +2043,102 @@ function DashboardPage({
                         setCurrentVehiclesPage((prev) => Math.min(totalVehiclesPages, prev + 1))
                       }
                       disabled={safeCurrentVehiclesPage === totalVehiclesPages}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </section>
+              ) : activeView === "models" ? (
+                <section className="models-panel">
+                  <div className="users-panel-top">
+                    <div>
+                      <span className="section-badge">Catalog</span>
+                      <h3>All Models</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="create-btn users-create-btn"
+                      onClick={openCreateModelModal}
+                    >
+                      <span aria-hidden="true">+</span> Create Model
+                    </button>
+                  </div>
+
+                  <div className="users-table-wrap">
+                    <table className="users-table">
+                      <thead>
+                        <tr>
+                          <th>Model Name</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {isLoadingModels ? (
+                          <tr>
+                            <td colSpan={2} className="users-empty">
+                              Loading models...
+                            </td>
+                          </tr>
+                        ) : currentModels.length > 0 ? (
+                          currentModels.map((model) => (
+                            <tr key={model.id}>
+                              <td>{model.name}</td>
+                              <td>
+                                <div className="action-button-group">
+                                  <button
+                                    type="button"
+                                    className="secondary-btn"
+                                    onClick={() => openEditModelModal(model)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cancel-btn"
+                                    onClick={() => handleDeleteModel(model.id)}
+                                    disabled={
+                                      isDeletingModelId === model.id || model.hasAssociatedVehicles
+                                    }
+                                    title={
+                                      model.hasAssociatedVehicles
+                                        ? "Cannot delete model while it is assigned to vehicles"
+                                        : "Delete model"
+                                    }
+                                  >
+                                    {isDeletingModelId === model.id ? "Deleting..." : "Delete"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={2} className="users-empty">
+                              No models found.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="pagination">
+                    <button
+                      type="button"
+                      className="page-btn"
+                      onClick={() => setCurrentModelsPage((prev) => Math.max(1, prev - 1))}
+                      disabled={safeCurrentModelsPage === 1}
+                    >
+                      Previous
+                    </button>
+                    <span>
+                      Page {safeCurrentModelsPage} of {totalModelsPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="page-btn"
+                      onClick={() => setCurrentModelsPage((prev) => Math.min(totalModelsPages, prev + 1))}
+                      disabled={safeCurrentModelsPage === totalModelsPages}
                     >
                       Next
                     </button>
@@ -835,13 +2223,21 @@ function DashboardPage({
                     <div className="overview-hero-accent" aria-hidden="true" />
                   </div>
                   <div className="metrics-grid">
-                    {DASHBOARD_METRICS.map((metric) => (
-                      <article key={metric.label} className="metric-card">
-                        <span>{metric.label}</span>
-                        <strong>{metric.value}</strong>
-                        <p>{metric.trend}</p>
-                      </article>
-                    ))}
+                    <article className="metric-card">
+                      <span>Total job cards created</span>
+                      <strong>{totalServiceInchargeCreatedJobCards}</strong>
+                      <p>Created by you</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>Completed job cards</span>
+                      <strong>{totalServiceInchargeCompletedJobCards}</strong>
+                      <p>Marked complete</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>In progress job cards</span>
+                      <strong>{totalServiceInchargeInProgressJobCards}</strong>
+                      <p>Currently in progress</p>
+                    </article>
                   </div>
                 </section>
               )}
@@ -1375,17 +2771,61 @@ function DashboardPage({
                     <div className="overview-hero-accent" aria-hidden="true" />
                   </div>
                   <div className="metrics-grid">
-                    {DASHBOARD_METRICS.map((metric) => (
-                      <article key={metric.label} className="metric-card">
-                        <span>{metric.label}</span>
-                        <strong>{metric.value}</strong>
-                        <p>{metric.trend}</p>
-                      </article>
-                    ))}
+                    <article className="metric-card">
+                      <span>Services completed by me</span>
+                      <strong>{totalCompletedMechanicServices}</strong>
+                      <p>Completed jobs</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>New jobs created</span>
+                      <strong>{totalNewMechanicJobs}</strong>
+                      <p>Fresh jobs</p>
+                    </article>
                   </div>
                 </section>
               )}
             </>
+          ) : isServiceManager ? (
+            <section className="dashboard-overview">
+              <div className="overview-hero">
+                <div>
+                  <span className="section-badge">{activeRoleLabel}</span>
+                  <h3>Welcome to your workspace, {welcomeName}</h3>
+                  <p>Review your day, track pending tasks, and keep service work moving smoothly.</p>
+                </div>
+                <div className="overview-hero-accent" aria-hidden="true" />
+              </div>
+              <div className="metrics-grid">
+                {isLoadingDashboardStats ? (
+                  <p style={{ gridColumn: "1 / -1", textAlign: "center" }}>Loading stats...</p>
+                ) : dashboardStats ? (
+                  <>
+                    <article className="metric-card">
+                      <span>Total Service Incharges</span>
+                      <strong>{dashboardStats.totalServiceIncharge}</strong>
+                      <p>Coordination staff</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>Total Mechanics</span>
+                      <strong>{dashboardStats.totalMechanics}</strong>
+                      <p>Active technicians</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>Vehicles with Job Cards</span>
+                      <strong>{dashboardStats.totalVehiclesWithJobCard}</strong>
+                      <p>Registered job cards</p>
+                    </article>
+                    <article className="metric-card">
+                      <span>Services in Progress</span>
+                      <strong>{dashboardStats.vehiclesInProgress}</strong>
+                      <p>Active service sessions</p>
+                    </article>
+                  </>
+                ) : (
+                  <p style={{ gridColumn: "1 / -1", textAlign: "center" }}>Unable to load stats</p>
+                )}
+              </div>
+            </section>
           ) : (
             <section className="dashboard-overview">
               <div className="overview-hero">
@@ -1413,17 +2853,68 @@ function DashboardPage({
         isOpen={isCreateUserModalOpen}
         createUserData={createUserData}
         isCreatingUser={isCreatingUser}
+        availableRoles={roles}
         onClose={() => setIsCreateUserModalOpen(false)}
         onChangeCreateUser={onChangeCreateUser}
-        onSubmitCreateUser={onSubmitCreateUser}
+        onSubmitCreateUser={handleCreateUser}
+      />
+      <RoleModal
+        isOpen={isRoleModalOpen}
+        isSaving={isSavingRole}
+        onClose={() => setIsRoleModalOpen(false)}
+        onCreateRole={handleCreateRole}
       />
       <CreateVehicleModal
         isOpen={isVehicleModalOpen}
         vehicleData={vehicleData}
         isCreatingVehicle={isCreatingVehicle}
-        onClose={() => setIsVehicleModalOpen(false)}
+        isSavingVehicle={isSavingVehicle}
+        editingVehicle={editingVehicle}
+        models={models}
+        onClose={() => {
+          setIsVehicleModalOpen(false);
+          setEditingVehicle(null);
+        }}
         onChangeVehicle={onChangeVehicle}
-        onSubmitVehicle={onSubmitVehicle}
+        onSubmitVehicle={handleCreateVehicle}
+        onSaveVehicle={handleUpdateVehicle}
+      />
+      <ModelModal
+        isOpen={isModelModalOpen}
+        isSaving={isSavingModel}
+        onClose={closeModelModal}
+        onSaveModel={handleSaveModel}
+        model={editingModel}
+      />
+      <PartModal
+        isOpen={isPartModalOpen}
+        isSaving={isSavingPart}
+        onClose={() => {
+          setIsPartModalOpen(false);
+          setEditingPart(null);
+        }}
+        onSave={handleSavePart}
+        part={editingPart}
+      />
+      <ServiceModal
+        isOpen={isServiceModalOpen}
+        isSaving={isSavingService}
+        onClose={() => {
+          setIsServiceModalOpen(false);
+          setEditingService(null);
+        }}
+        onSave={handleSaveService}
+        service={editingService}
+      />
+      <ServiceTypeModal
+        isOpen={isServiceTypeModalOpen}
+        isSaving={isSavingServiceType}
+        onClose={() => {
+          setIsServiceTypeModalOpen(false);
+          setEditingServiceType(null);
+        }}
+        onSave={handleSaveServiceType}
+        serviceType={editingServiceType}
       />
       {confirmModalState ? (
         <div className="modal-overlay">
@@ -1435,17 +2926,27 @@ function DashboardPage({
                 type="button"
                 className="cancel-btn"
                 onClick={() => setConfirmModalState(null)}
-                disabled={isAddingMechanicService || isAddingMechanicPart}
+                disabled={isAddingMechanicService || isAddingMechanicPart || isDeletingUserId || isDeletingRoleId}
               >
                 Cancel
               </button>
               <button
                 type="button"
-                className="create-btn"
-                onClick={handleConfirmAdd}
-                disabled={isAddingMechanicService || isAddingMechanicPart}
+                className={confirmModalState.type === "deleteUser" || confirmModalState.type === "deleteRole" || confirmModalState.type === "deleteModel" ? "cancel-btn" : "create-btn"}
+                onClick={() => {
+                  if (confirmModalState.type === "deleteUser") {
+                    handleConfirmDeleteUser();
+                  } else if (confirmModalState.type === "deleteRole") {
+                    handleConfirmDeleteRole();
+                  } else if (confirmModalState.type === "deleteModel") {
+                    handleConfirmDeleteModel();
+                  } else {
+                    handleConfirmAdd();
+                  }
+                }}
+                disabled={isAddingMechanicService || isAddingMechanicPart || isDeletingUserId || isDeletingRoleId || isDeletingModelId}
               >
-                Confirm
+                {isDeletingUserId || isDeletingRoleId || isDeletingModelId ? "Deleting..." : "Confirm"}
               </button>
             </div>
           </div>

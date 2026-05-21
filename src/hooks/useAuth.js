@@ -45,8 +45,7 @@ export const useAuth = (showToast, clearMechanicState) => {
         payload?.fullName ||
         payload?.username ||
         payload?.userName ||
-        ROLE_DUMMY_NAMES[role] ||
-        "Team Member"
+        ""
     );
     window.history.replaceState({}, "", getPathForRole(role));
   }, []);
@@ -120,8 +119,7 @@ export const useAuth = (showToast, clearMechanicState) => {
           payload?.fullName ||
           payload?.username ||
           payload?.userName ||
-          ROLE_DUMMY_NAMES[role] ||
-          "Team Member"
+          ""
       );
       window.history.pushState({}, "", getPathForRole(role));
       showToast(result?.message || "Login successful.", "success");

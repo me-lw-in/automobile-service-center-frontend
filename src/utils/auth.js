@@ -1,7 +1,10 @@
 import { ROLE_LABELS } from "../constants/roles";
 
-export const API_BASE_URL =
-  import.meta.env.VITE_BASE_URL || "https://juice-nearness-skyrocket.ngrok-free.dev/api";
+const DEFAULT_API_BASE_URL = import.meta.env.DEV
+  ? "http://localhost:8080/api"
+  : "/api";
+
+export const API_BASE_URL = import.meta.env.VITE_BASE_URL || DEFAULT_API_BASE_URL;
 
 export const normalizeRole = (role) => {
   if (!role) {

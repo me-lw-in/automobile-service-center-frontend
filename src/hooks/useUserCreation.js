@@ -76,7 +76,7 @@ export const useUserCreation = (showToast) => {
     setIsCreatingUser(true);
     try {
       const token = getStoredToken();
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      const response = await fetch(`${API_BASE_URL}/users`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

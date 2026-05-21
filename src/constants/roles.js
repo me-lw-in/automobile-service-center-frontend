@@ -3,8 +3,9 @@ export const ROLE_LABELS = {
   MECHANIC: "Mechanic",
   SERVICE_MANAGER: "Service Manager",
   SERVICE_INCHARGE: "Service Incharge",
+  CUSTOMER: "Customer",
 };
 
 export const NAVIGATION_ITEMS = ["Home", "Work Orders", "Staff", "Reports", "Settings"];
 
-export const SUPER_ADMIN_NAVIGATION_ITEMS = ["Home", "Users", "Vehicles"];
+export const SUPER_ADMIN_NAVIGATION_ITEMS = ["Home", "Users", "Vehicles", "Roles", "Models"];
